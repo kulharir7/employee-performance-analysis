@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Employee Performance Analysis — Live Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb;
+    --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --border: rgba(11,11,11,0.10);
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+    --good: #006300; --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19;
+      --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --border: rgba(255,255,255,0.10);
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+      --good: #0ca30c; --critical: #d03b3b;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19;
+    --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --good: #0ca30c; --critical: #d03b3b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page); color: var(--ink);
+    padding: 24px clamp(12px, 4vw, 48px) 48px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  h1 { font-size: 1.35rem; font-weight: 650; }
+  .sub { color: var(--muted); font-size: 0.82rem; }
+  #themeBtn {
+    margin-left: auto; border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink-2); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 0.8rem;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; align-items: center; }
+  .filters label { font-size: 0.78rem; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+  select, input[type="search"] {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 0.85rem;
+  }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .kpi .v { font-size: 1.55rem; font-weight: 650; margin-top: 2px; }
+  .kpi .l { font-size: 0.75rem; color: var(--muted); }
+  .kpi .d { font-size: 0.72rem; margin-top: 2px; color: var(--ink-2); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 0.88rem; font-weight: 600; color: var(--ink-2); margin-bottom: 10px; }
+  .card .wrap { position: relative; height: 240px; }
+  .tablecard { margin-top: 14px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tag { font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); }
+  .tag.left { color: var(--critical); }
+  .tag.active { color: var(--good); }
+  footer { margin-top: 28px; font-size: 0.75rem; color: var(--muted); }
+  footer a { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Employee Performance Analysis</h1>
+  <span class="sub" id="metaLine"></span>
+  <button id="themeBtn" title="Toggle theme">◐ Theme</button>
+</header>
+<p class="sub">Interactive HR analytics — filter by department or rating and every chart, KPI and the table below update instantly.</p>
+
+<div class="filters">
+  <label>Department
+    <select id="deptFilter"><option value="">All</option></select>
+  </label>
+  <label>Rating
+    <select id="ratingFilter"><option value="">All</option></select>
+  </label>
+  <label>Search
+    <input type="search" id="searchBox" placeholder="employee name…">
+  </label>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="card"><h2>Employees by department</h2><div class="wrap"><canvas id="cDept"></canvas></div></div>
+  <div class="card"><h2>Average salary hike by rating</h2><div class="wrap"><canvas id="cHike"></canvas></div></div>
+  <div class="card"><h2>Income vs experience (by rating)</h2><div class="wrap"><canvas id="cScatter"></canvas></div></div>
+  <div class="card"><h2>Performance rating distribution</h2><div class="wrap"><canvas id="cRating"></canvas></div></div>
+  <div class="card"><h2>Education mix</h2><div class="wrap"><canvas id="cEdu"></canvas></div></div>
+  <div class="card"><h2>Gender split</h2><div class="wrap"><canvas id="cGender"></canvas></div></div>
+</div>
+
+<div class="card tablecard">
+  <h2>Employee records (cleaned)</h2>
+  <table>
+    <thead><tr>
+      <th>Name</th><th>Dept</th><th>Age</th><th>Education</th><th>Gender</th>
+      <th>Income</th><th>Exp (yrs)</th><th>Hike %</th><th>Rating</th><th>Status</th>
+    </tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<footer>
+  Built by <a href="https://github.com/kulharir7">kulharir7</a> · data pipeline: <code>src/analysis.py</code> ·
+  <span id="metaFoot"></span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+        integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
+        crossorigin="anonymous"></script>
+<script src="data.js"></script>
+<script>
+const ALL = window.EMP_DATA.records;
+const META = window.EMP_DATA.meta;
+document.getElementById('metaLine').textContent = `updated ${META.generatedAt}`;
+document.getElementById('metaFoot').textContent =
+  `${META.rawRows} raw rows → ${META.cleanRows} clean (${META.duplicatesRemoved} duplicates removed, ${META.missingFilled} missing values filled)`;
+
+const css = () => getComputedStyle(document.documentElement);
+const col = v => css().getPropertyValue(v).trim();
+
+// populate filters from data
+const depts = [...new Set(ALL.map(r => r.dept))].sort();
+const ratings = [...new Set(ALL.map(r => r.rating))].sort();
+for (const d of depts) deptFilter.add(new Option(d, d));
+for (const r of ratings) ratingFilter.add(new Option('Rating ' + r, r));
+
+const state = { dept: '', rating: '', q: '' };
+deptFilter.onchange = e => { state.dept = e.target.value; render(); };
+ratingFilter.onchange = e => { state.rating = e.target.value; render(); };
+searchBox.oninput = e => { state.q = e.target.value.toLowerCase(); render(); };
+
+const filtered = () => ALL.filter(r =>
+  (!state.dept || r.dept === state.dept) &&
+  (!state.rating || String(r.rating) === state.rating) &&
+  (!state.q || r.name.toLowerCase().includes(state.q)));
+
+const avg = (rows, k) => rows.length ? rows.reduce((s, r) => s + r[k], 0) / rows.length : 0;
+const countBy = (rows, k) => rows.reduce((m, r) => (m[r[k]] = (m[r[k]] || 0) + 1, m), {});
+
+let charts = [];
+function render() {
+  const rows = filtered();
+  const s1 = col('--s1'), s2 = col('--s2'), s3 = col('--s3');
+  const ink2 = col('--ink-2'), muted = col('--muted'), grid = col('--grid'), surface = col('--surface');
+
+  Chart.defaults.color = muted;
+  Chart.defaults.borderColor = grid;
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+  // KPIs
+  const leftN = rows.filter(r => r.attrition === 'Left').length;
+  const kpis = [
+    ['Employees', rows.length, ''],
+    ['Avg rating', avg(rows, 'rating').toFixed(1), 'scale 1–5'],
+    ['Avg income', Math.round(avg(rows, 'income')).toLocaleString(), 'monthly'],
+    ['Avg hike', avg(rows, 'hike').toFixed(1) + '%', 'last cycle'],
+    ['Attrition', rows.length ? (100 * leftN / rows.length).toFixed(1) + '%' : '—', leftN + ' left'],
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(([l, v, d]) =>
+    `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+
+  charts.forEach(c => c.destroy());
+  charts = [];
+  const mk = (id, cfg) => charts.push(new Chart(document.getElementById(id), cfg));
+  const noLegend = { plugins: { legend: { display: false } } };
+  const base = { responsive: true, maintainAspectRatio: false };
+
+  // Employees by department — single series, slot 1
+  const byDept = countBy(rows, 'dept');
+  mk('cDept', { type: 'bar',
+    data: { labels: Object.keys(byDept), datasets: [{ data: Object.values(byDept),
+      backgroundColor: s1, borderRadius: 4, maxBarThickness: 34 }] },
+    options: { ...base, ...noLegend, indexAxis: 'y',
+      scales: { x: { grid: { color: grid }, ticks: { precision: 0 } }, y: { grid: { display: false } } } } });
+
+  // Avg hike by rating — color follows the rating entity (3→blue, 5→orange)
+  const hikeByRating = ratings.map(rt => {
+    const g = rows.filter(r => r.rating === rt);
+    return g.length ? +avg(g, 'hike').toFixed(1) : 0;
+  });
+  mk('cHike', { type: 'bar',
+    data: { labels: ratings.map(r => 'Rating ' + r), datasets: [{ data: hikeByRating,
+      backgroundColor: [s1, s2, s3], borderRadius: 4, maxBarThickness: 44 }] },
+    options: { ...base, ...noLegend,
+      plugins: { ...noLegend.plugins, tooltip: { callbacks: { label: c => c.parsed.y + '% avg hike' } } },
+      scales: { y: { grid: { color: grid }, title: { display: true, text: 'avg salary hike %', color: muted } },
+                x: { grid: { display: false } } } } });
+
+  // Scatter: income vs experience, one series per rating (fixed slot order)
+  const slotFor = [s1, s2, s3];
+  mk('cScatter', { type: 'scatter',
+    data: { datasets: ratings.map((rt, i) => ({
+      label: 'Rating ' + rt,
+      data: rows.filter(r => r.rating === rt).map(r => ({ x: r.experience, y: r.income, name: r.name })),
+      backgroundColor: slotFor[i], pointRadius: 6, pointHoverRadius: 8,
+      pointBorderColor: surface, pointBorderWidth: 2 })) },
+    options: { ...base,
+      plugins: { legend: { labels: { color: ink2, usePointStyle: true, boxWidth: 8 } },
+        tooltip: { callbacks: { label: c => `${c.raw.name}: ${c.parsed.y.toLocaleString()} — ${c.parsed.x} yrs` } } },
+      scales: { x: { title: { display: true, text: 'years of experience', color: muted }, grid: { color: grid }, ticks: { precision: 0 } },
+                y: { title: { display: true, text: 'monthly income', color: muted }, grid: { color: grid } } } } });
+
+  // Rating distribution — doughnut, 2px surface gap between segments
+  const byRating = countBy(rows, 'rating');
+  mk('cRating', { type: 'doughnut',
+    data: { labels: Object.keys(byRating).map(r => 'Rating ' + r), datasets: [{
+      data: Object.values(byRating), backgroundColor: [s1, s2, s3],
+      borderColor: surface, borderWidth: 2 }] },
+    options: { ...base, cutout: '62%',
+      plugins: { legend: { position: 'bottom', labels: { color: ink2, usePointStyle: true, boxWidth: 8 } } } } });
+
+  // Education mix — single series
+  const byEdu = countBy(rows, 'education');
+  mk('cEdu', { type: 'bar',
+    data: { labels: Object.keys(byEdu), datasets: [{ data: Object.values(byEdu),
+      backgroundColor: s1, borderRadius: 4, maxBarThickness: 40 }] },
+    options: { ...base, ...noLegend,
+      scales: { y: { grid: { color: grid }, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
+
+  // Gender split — doughnut
+  const byGender = countBy(rows, 'gender');
+  mk('cGender', { type: 'doughnut',
+    data: { labels: Object.keys(byGender), datasets: [{ data: Object.values(byGender),
+      backgroundColor: [s1, s2, s3], borderColor: surface, borderWidth: 2 }] },
+    options: { ...base, cutout: '62%',
+      plugins: { legend: { position: 'bottom', labels: { color: ink2, usePointStyle: true, boxWidth: 8 } } } } });
+
+  // Table
+  document.getElementById('tbody').innerHTML = rows.map(r => `<tr>
+    <td>${r.name}</td><td>${r.dept}</td><td>${r.age}</td><td>${r.education}</td><td>${r.gender}</td>
+    <td>${r.income.toLocaleString()}</td><td>${r.experience}</td><td>${r.hike}%</td><td>${r.rating}</td>
+    <td><span class="tag ${r.attrition === 'Left' ? 'left' : 'active'}">${r.attrition}</span></td>
+  </tr>`).join('');
+}
+
+// theme: toggle stamps data-theme; OS changes re-render automatically
+document.getElementById('themeBtn').onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme === 'dark' ||
+    (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = dark ? 'light' : 'dark';
+  render();
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+
+render();
+</script>
+</body>
+</html>
